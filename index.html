@@ -251,6 +251,13 @@ const farTreeMat=new THREE.MeshStandardMaterial({color:PAL.light.trees,roughness
   scene.add(inst);
 }
 
+/* ---------- village layout (keeps houses clear of pasture, windmill and fields) ---------- */
+const PASTURE={x:-14,z:36,r:8};
+const WINDMILL={x:-14,z:-18};
+const FIELDS=[{x:20,z:-8,r:4.5,rot:.3},{x:6,z:22,r:4,rot:-.4}];
+const EXCL=[{x:PASTURE.x,z:PASTURE.z,r:PASTURE.r},{x:WINDMILL.x,z:WINDMILL.z,r:3},...FIELDS.map(f=>({x:f.x,z:f.z,r:f.r}))];
+const houseList=[];
+
 /* ---------- detailed houses ---------- */
 const winMat=new THREE.MeshStandardMaterial({color:0x7ea4c4,emissive:0xffc86b,emissiveIntensity:0,roughness:.2,metalness:.1});
 const WALLS=[0xe9dcc4,0xd8c3a5,0xcfe0d6,0xe7d2d0,0xc9d6e8];
@@ -298,78 +305,180 @@ function house(seed){
 {
   const r=rng(77);let n=0;
   const put=(cnt,d0,dv,off)=>{for(let i=0;i<cnt;i++){
-    const a=i/cnt*6.283+off+(r()-.5)*.3,d=d0+r()*dv,x=Math.cos(a)*d,z=Math.sin(a)*d,hs=house(++n);
-    hs.position.set(x,hgt(x,z),z);hs.rotation.y=Math.atan2(-x,-z)+(r()-.5)*.4;scene.add(hs)}};
+    const a=i/cnt*6.283+off+(r()-.5)*.3,d=d0+r()*dv,x=Math.cos(a)*d,z=Math.sin(a)*d;
+    if(EXCL.some(e=>Math.hypot(x-e.x,z-e.z)<e.r+3))continue;
+    const hs=house(++n);
+    hs.position.set(x,hgt(x,z),z);hs.rotation.y=Math.atan2(-x,-z)+(r()-.5)*.4;scene.add(hs);houseList.push({x,z})}};
   put(8,26,10,.2);put(6,44,14,.6);
 }
 
-/* ---------- procedural trees (smooth) ---------- */
-const mats={};const mat=c=>mats[c]||(mats[c]=new THREE.MeshStandardMaterial({color:c,roughness:.9}));
-const UP=new THREE.Vector3(0,1,0),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+/* ---------- village life: villagers, animals, birds, windmill, fields ---------- */
+const life=[];
+const skinM=M(0xe2b48e),pantsM=M(0x3b3430),strawM=M(0xc8a25c),woodM=M(0x6b4a2f),ironM=M(0x9a9a9a),darkM=M(0x3a3430);
+const clothes=[0x3d6fa8,0xb0463d,0x6b8f3a,0xd9a441,0x5b4a8a,0x2f8a86].map(c=>M(c));
+const sheepM=M(0xf2f1ec,{roughness:1}),sheepFaceM=M(0x3a3434),cowWhite=M(0xf4f0e8),cowBrown=M(0x7a4a2e),cowSpotM=M(0x2a1d15);
+const pivot=(x,y,z,mt,len,rad=.05)=>{const p=new THREE.Group();p.position.set(x,y,z);const m=new THREE.Mesh(new THREE.CylinderGeometry(rad*.85,rad,len,8),mt);m.position.y=-len/2;m.castShadow=true;p.add(m);return p};
+const faceAng=(x0,z0,x1,z1)=>Math.atan2(x1-x0,z1-z0);
 
-function blob(g,r,c,x,y,z,seed){
-  const geo=baseIco.clone(),p=geo.attributes.position;
-  for(let i=0;i<p.count;i++){const X=p.getX(i),Y=p.getY(i),Z=p.getZ(i),k=1+.12*Math.sin(X*5+Y*4+Z*4.5+seed)+.06*Math.sin(X*11-Y*8+Z*9+seed*2.3);p.setXYZ(i,X*r*k,Y*r*k*.88,Z*r*k)}
-  geo.computeVertexNormals();
-  const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);g.add(m);return m}
-
-function limb(g,a,b,r0,r1,c){
-  const d=new THREE.Vector3().subVectors(b,a),len=d.length();
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,len,10),mat(c));
-  m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(UP,d.normalize());g.add(m);return m}
-
-function buildTree(type,stage,seed){
-  const g=new THREE.Group(),R=rng(seed);
-  if(stage===0){
-    const m=new THREE.Mesh(new THREE.SphereGeometry(.35,16,10,0,6.283,0,1.6),mat(0x7a5a3a));m.scale.y=.45;g.add(m);
-    limb(g,V(0,.1,0),V(.02,.45,0),.025,.012,0x5e9a45);blob(g,.09,0x6dbb4a,.07,.5,0,seed);blob(g,.09,0x7fcf55,-.06,.42,.02,seed+1);
-    return fin(g)}
-  const H=.7+stage*.5,tr=.07+stage*.022;
-  switch(type){
-    case'oak':{
-      const top=V((R()-.5)*.2,H,(R()-.5)*.2),cols=[0x3f7d34,0x4e8f3e,0x5fa148,0x37702d];
-      limb(g,V(0,0,0),top,tr*1.5,tr*.7,0x6b4a2f);limb(g,V(0,0,0),V(0,.25,0),tr*2,tr*1.5,0x5e4128);
-      for(let i=0;i<2+stage;i++){
-        const a=R()*6.283,f=.45+R()*.4,len=.35+stage*.12,s=V(top.x*f,H*f,top.z*f),e=V(s.x+Math.cos(a)*len,s.y+len*.7,s.z+Math.sin(a)*len);
-        limb(g,s,e,tr*.5,tr*.18,0x6b4a2f);blob(g,.3+stage*.07+R()*.1,cols[i%4],e.x,e.y+.15,e.z,seed+i)}
-      blob(g,.45+stage*.12,cols[0],top.x,H+.25+stage*.05,top.z,seed);break}
-    case'pine':{
-      const n=3+Math.ceil(stage*.8),cols=[0x1f4d2b,0x265a33,0x2d6a3c];
-      limb(g,V(0,0,0),V(0,H*.85,0),tr*1.3,tr*.4,0x5b402a);
-      for(let i=0;i<n;i++){const t=i/n,r=(.35+stage*.1)*(1-t*.8)+.15,h=.7+stage*.06;
-        const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,16),mat(cols[i%3]));c.position.y=H*.25+t*H*.75+h*.4;c.rotation.y=R()*6;g.add(c)}
-      break}
-    case'cherry':{
-      const lean=(R()-.5)*.5,top=V(lean,H*.85,0),cols=[0xf7b8cc,0xf29ab8,0xfbd0de,0xee86a8];
-      limb(g,V(0,0,0),V(lean*.4,H*.45,0),tr*1.5,tr,0x4a3028);limb(g,V(lean*.4,H*.45,0),top,tr,tr*.5,0x4a3028);
-      for(let i=0;i<3+stage;i++){
-        const a=R()*6.283,f=.5+R()*.4,len=.4+stage*.15,s=V(top.x*f,H*(.35+f*.5),0),e=V(s.x+Math.cos(a)*len,s.y+len*.6,Math.sin(a)*len);
-        limb(g,s,e,tr*.45,tr*.15,0x4a3028);blob(g,.28+stage*.07,cols[i%4],e.x,e.y+.1,e.z,seed+i)}
-      blob(g,.4+stage*.1,cols[0],top.x,top.y+.2,0,seed);
-      for(let i=0;i<stage*3;i++){const p=new THREE.Mesh(new THREE.CircleGeometry(.05,6),mat(0xffc2d4)),a=R()*6.283,d=.3+R()*1.1;p.position.set(Math.cos(a)*d,.02,Math.sin(a)*d);p.rotation.x=-1.57;g.add(p)}
-      break}
-    case'birch':{
-      const top=V((R()-.5)*.15,H*1.05,(R()-.5)*.15),cols=[0xa6d46f,0x8cc152,0xb7df85];
-      limb(g,V(0,0,0),top,tr*.9,tr*.45,0xf2eee4);
-      for(let i=1;i<=2+stage;i++){const t=i/(3+stage)+R()*.04,r=tr*(.9-.45*t)+.004,m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.035+R()*.03,10),mat(0x2b2b2b));m.position.set(top.x*t,top.y*t,top.z*t);g.add(m)}
-      for(let i=0;i<3+stage;i++){
-        const a=R()*6.283,f=.5+R()*.45,len=.3+stage*.08,s=V(top.x*f,top.y*f,top.z*f),e=V(s.x+Math.cos(a)*len,s.y+len*.9,s.z+Math.sin(a)*len);
-        limb(g,s,e,tr*.3,tr*.12,0xe8e2d4);blob(g,.2+stage*.035+R()*.05,cols[i%3],e.x,e.y+.1,e.z,seed+i)}
-      blob(g,.28+stage*.06,cols[0],top.x,top.y+.15,top.z,seed);break}
-    case'bamboo':{
-      const n=3+Math.floor(stage*.8);
-      for(let k=0;k<n;k++){
-        const a=R()*6.283,d=R()*.35,x=Math.cos(a)*d,z=Math.sin(a)*d,h=H*1.3*(.7+R()*.5),segs=Math.max(2,Math.round(h/.45)),sh=h/segs,r=.05+stage*.006,lx=(R()-.5)*.1,lz=(R()-.5)*.1;
-        for(let j=0;j<segs;j++){
-          const p=j/segs,q=(j+1)/segs;
-          limb(g,V(x+lx*p*h,j*sh,z+lz*p*h),V(x+lx*q*h,(j+1)*sh-.02,z+lz*q*h),r,r*.95,0x86b85a);
-          const nd=new THREE.Mesh(new THREE.CylinderGeometry(r*1.25,r*1.25,.035,12),mat(0x5f8f3b));nd.position.set(x+lx*q*h,(j+1)*sh-.02,z+lz*q*h);g.add(nd)}
-        for(let l=0;l<4;l++){
-          const a2=R()*6.283,leaf=new THREE.Mesh(new THREE.ConeGeometry(.05,.5,6),mat(0x9fd16a));
-          leaf.position.set(x+lx*h+Math.cos(a2)*.18,h-.1-R()*.5,z+lz*h+Math.sin(a2)*.18);leaf.rotation.set(Math.sin(a2)*1.2,0,-Math.cos(a2)*1.2);g.add(leaf)}}
-      break}
+function person(seed){
+  const g=new THREE.Group(),body=new THREE.Group(),cm=clothes[seed%clothes.length];
+  g.add(body);
+  const torso=new THREE.Mesh(new THREE.CylinderGeometry(.12,.14,.5,10),cm);torso.position.y=.8;body.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.11,14,10),skinM);head.position.y=1.17;body.add(head);
+  const brim=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.02,16),strawM);brim.position.y=1.24;body.add(brim);
+  const crown=new THREE.Mesh(new THREE.CylinderGeometry(.11,.12,.1,12),strawM);crown.position.y=1.3;body.add(crown);
+  const legL=pivot(-.07,.55,0,pantsM,.55),legR=pivot(.07,.55,0,pantsM,.55);g.add(legL,legR);
+  const armL=pivot(-.17,1.0,0,cm,.45,.04),armR=pivot(.17,1.0,0,cm,.45,.04);body.add(armL,armR);
+  return {g,body,legL,legR,armL,armR,tool:false};
+}
+function gait(p,ph,k=1){
+  const s=Math.sin(ph)*.55*k;
+  p.legL.rotation.x=s;p.legR.rotation.x=-s;p.armL.rotation.x=-s*.6;
+  if(!p.tool)p.armR.rotation.x=s*.6;
+}
+function axeOn(arm){
+  const h=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,.7,6),woodM);h.position.set(0,-.7,0);arm.add(h);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(.16,.12,.04),ironM);b.position.set(0,-1.02,0);arm.add(b);
+}
+function hoeOn(arm){
+  const h=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,1.1,6),woodM);h.position.set(0,-.9,0);arm.add(h);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(.22,.04,.12),ironM);b.position.set(0,-1.5,0);arm.add(b);
+}
+function walker(A,B,speed,seed){
+  const p=person(seed);scene.add(p.g);
+  const dx=B.x-A.x,dz=B.z-A.z,L=Math.hypot(dx,dz);
+  life.push({update(t){
+    const cyc=(t*speed/L+seed*.31)%2,f=cyc<1?cyc:2-cyc,dir=cyc<1?1:-1;
+    const x=A.x+dx*f,z=A.z+dz*f;
+    p.g.position.set(x,hgt(x,z),z);p.g.rotation.y=Math.atan2(dx*dir,dz*dir);
+    gait(p,t*speed*4.5+seed);
+  }});
+}
+function worker(x,z,face,kind,seed){
+  const p=person(seed);p.tool=true;scene.add(p.g);
+  p.g.position.set(x,hgt(x,z),z);p.g.rotation.y=face;
+  if(kind==='axe')axeOn(p.armR);else hoeOn(p.armR);
+  life.push({update(t){
+    p.legL.rotation.x=0;p.legR.rotation.x=0;
+    if(kind==='axe'){
+      const ph=t*2.4+seed,s=Math.sin(ph);
+      p.armR.rotation.x=-1.2+1.3*s;p.armL.rotation.x=p.armR.rotation.x*.7;
+      p.body.rotation.x=.12*Math.max(0,s);
+    }else{
+      const s=Math.sin(t*1.3+seed);
+      p.armR.rotation.x=-.9+.5*s;p.armL.rotation.x=p.armR.rotation.x;
+      p.body.rotation.x=.35+.05*s;
+    }
+  }});
+}
+function animal(kind,cx,cz,R,seed){
+  const r=rng(seed*7+3),g=new THREE.Group(),sheep=kind==='sheep',hp=new THREE.Group(),legs=[];
+  const bodyM=sheep?sheepM:(seed%2?cowWhite:cowBrown),spotM=seed%2?cowSpotM:cowWhite;
+  if(sheep){
+    const b=new THREE.Mesh(new THREE.SphereGeometry(.42,16,12),bodyM);b.scale.set(.9,.75,1.35);b.position.y=.62;b.castShadow=true;g.add(b);
+    for(let i=0;i<7;i++){const w=new THREE.Mesh(baseIco,sheepM);w.scale.setScalar(.2);w.position.set((r()-.5)*.5,.6+(r()-.5)*.3,(r()-.5)*.8);w.castShadow=true;g.add(w)}
+    hp.position.set(0,.75,.5);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(.18,14,10),sheepFaceM);hd.scale.set(.85,.9,1.1);hd.position.set(0,0,.25);hp.add(hd);
+  }else{
+    const b=new THREE.Mesh(new THREE.BoxGeometry(.9,.85,1.7),bodyM);b.position.y=1.0;b.castShadow=true;g.add(b);
+    box(g,spotM,.02,.4,.5,.455,1.05,.2);box(g,spotM,.02,.35,.4,-.455,.95,-.3);
+    hp.position.set(0,1.25,.8);
+    const hd=new THREE.Mesh(new THREE.BoxGeometry(.5,.48,.55),bodyM);hd.position.set(0,0,.35);hp.add(hd);
   }
-  return fin(g)}
+  g.add(hp);
+  const legY=sheep?.5:.6,lx=sheep?.2:.3,lz=sheep?.4:.6;
+  [[-lx,lz],[lx,lz],[-lx,-lz],[lx,-lz]].forEach(([x,z])=>{const lg=pivot(x,legY,z,sheep?darkM:bodyM,legY,.045);g.add(lg);legs.push(lg)});
+  const a=r()*6.283,d=Math.sqrt(r())*R;
+  g.position.set(cx+Math.cos(a)*d,0,cz+Math.sin(a)*d);
+  g.position.y=hgt(g.position.x,g.position.z);g.rotation.y=r()*6.28;
+  scene.add(g);
+  const o={state:'graze',tm:1+r()*3,tx:g.position.x,tz:g.position.z,sp:sheep?.6:.45};
+  life.push({update(t,dt){
+    if(o.state==='graze'){
+      o.tm-=dt;
+      hp.rotation.x+=((sheep?1.4:1.45)+Math.sin(t*2.5+seed)*.08-hp.rotation.x)*Math.min(1,dt*3);
+      legs.forEach(l=>l.rotation.x*=Math.max(0,1-dt*6));
+      if(o.tm<=0){const aa=Math.random()*6.283,dd=Math.sqrt(Math.random())*R;o.tx=cx+Math.cos(aa)*dd;o.tz=cz+Math.sin(aa)*dd;o.state='walk'}
+    }else{
+      const dx=o.tx-g.position.x,dz=o.tz-g.position.z,dist=Math.hypot(dx,dz);
+      hp.rotation.x+=(0-hp.rotation.x)*Math.min(1,dt*4);
+      if(dist<.15){o.state='graze';o.tm=3+Math.random()*5}
+      else{
+        const s=Math.min(dist,o.sp*dt);g.position.x+=dx/dist*s;g.position.z+=dz/dist*s;
+        let df=Math.atan2(dx,dz)-g.rotation.y;df=Math.atan2(Math.sin(df),Math.cos(df));g.rotation.y+=df*Math.min(1,dt*5);
+        const sw=Math.sin(t*(sheep?7:5)+seed)*.45;
+        legs[0].rotation.x=sw;legs[1].rotation.x=-sw;legs[2].rotation.x=-sw;legs[3].rotation.x=sw;
+      }
+    }
+    g.position.y=hgt(g.position.x,g.position.z);
+  }});
+}
+
+/* birds */
+const birdM=M(0x2e2a28,{roughness:.8});
+for(let i=0;i<8;i++){
+  const r=rng(400+i),g=new THREE.Group(),wl=new THREE.Group(),wr=new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(.1,.08,.28),birdM));
+  const wg=new THREE.BoxGeometry(.42,.02,.12);
+  const lw=new THREE.Mesh(wg,birdM);lw.position.x=-.21;wl.add(lw);wl.position.x=-.03;
+  const rw=new THREE.Mesh(wg,birdM);rw.position.x=.21;wr.add(rw);wr.position.x=.03;
+  g.add(wl,wr);scene.add(g);
+  const R=30+r()*18,y0=16+r()*8,sp=.15+r()*.1,off=r()*6.283;
+  life.push({update(t){
+    const a=off+t*sp;
+    g.position.set(Math.cos(a)*R,y0+Math.sin(t*.7+off)*.6,Math.sin(a)*R);
+    g.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a));
+    const f=Math.sin(t*9+off)*.5;wl.rotation.z=f;wr.rotation.z=-f;
+  }});
+}
+
+/* windmill */
+{
+  const wm=new THREE.Group();wm.position.set(WINDMILL.x,hgt(WINDMILL.x,WINDMILL.z),WINDMILL.z);wm.rotation.y=.6;scene.add(wm);
+  const tower=new THREE.Mesh(new THREE.CylinderGeometry(.6,.9,6.2,14),M(0xf2e6cf));tower.position.y=3.1;tower.castShadow=true;wm.add(tower);
+  const cap=new THREE.Mesh(new THREE.ConeGeometry(1.1,1.4,14),M(0x8a4b3a));cap.position.y=6.9;cap.castShadow=true;wm.add(cap);
+  box(wm,hm.wood,.35,.8,.05,0,.4,.92);
+  const hub=new THREE.Group();hub.position.set(0,5.9,1.0);wm.add(hub);
+  for(let i=0;i<4;i++){const b=new THREE.Group();b.rotation.z=i*Math.PI/2;const bl=new THREE.Mesh(new THREE.BoxGeometry(.22,2.8,.05),M(0xe8dcc0));bl.position.y=1.3;bl.castShadow=true;b.add(bl);hub.add(b)}
+  life.push({update(t,dt){hub.rotation.z+=dt*.8}});
+}
+
+/* fields with crop rows and farmers */
+FIELDS.forEach((f,fi)=>{
+  const fg=new THREE.Group();fg.position.set(f.x,hgt(f.x,f.z)+.02,f.z);fg.rotation.y=f.rot;scene.add(fg);
+  const soil=new THREE.Mesh(new THREE.BoxGeometry(f.r*2,.06,f.r*1.5),M(0x7a5a3a));soil.position.y=.03;soil.receiveShadow=true;fg.add(soil);
+  const rowM=[M(0x6fa84a),M(0x8cbf55)];
+  for(let i=0;i<7;i++){const row=new THREE.Mesh(new THREE.BoxGeometry(f.r*1.8,.12,.18),rowM[i%2]);row.position.set(0,.09,-f.r*.6+i*f.r*.2);row.castShadow=true;fg.add(row)}
+  worker(f.x-f.r*.9,f.z+fi*.4,Math.PI/2,'hoe',40+fi);
+});
+
+/* pasture with fence, sheep and cows */
+{
+  const {x:px,z:pz,r:pr}=PASTURE;
+  for(let i=0;i<24;i++){
+    const a=i/24*6.283,x=px+Math.cos(a)*pr,z=pz+Math.sin(a)*pr;
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,1.1,6),woodM);p.position.set(x,hgt(x,z)+.55,z);p.castShadow=true;scene.add(p);
+  }
+  for(let i=0;i<9;i++)animal('sheep',px,pz,pr-1.5,i+1);
+  for(let i=0;i<3;i++)animal('cow',px,pz,pr-1.5,i+20);
+}
+
+/* villagers near houses: walkers patrol in front, one axe worker chops by a stump */
+houseList.forEach((h,i)=>{
+  const ang=Math.atan2(h.z,h.x),rx=-Math.cos(ang),rz=-Math.sin(ang),tx=-Math.sin(ang),tz=Math.cos(ang);
+  if(i%2===0){
+    const A={x:h.x+rx*2.6,z:h.z+rz*2.6},B={x:A.x+tx*3.4,z:A.z+tz*3.4};
+    walker(A,B,.6,i);
+  }
+});
+if(houseList.length){
+  const h=houseList[0],ang=Math.atan2(h.z,h.x),tx=-Math.sin(ang),tz=Math.cos(ang);
+  const sx=h.x+tx*3.2,sz=h.z+tz*3.2;
+  const stump=new THREE.Mesh(new THREE.CylinderGeometry(.3,.34,.5,10),woodM);stump.position.set(sx,hgt(sx,sz)+.25,sz);stump.castShadow=true;scene.add(stump);
+  for(let i=0;i<3;i++){const lg=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1.1,8),woodM);lg.rotation.z=Math.PI/2;lg.position.set(sx+.6,hgt(sx,sz)+.15+i*.2,sz+(i%2)*.1);lg.castShadow=true;scene.add(lg)}
+  const wx=sx-Math.cos(ang)*1.2,wz=sz-Math.sin(ang)*1.2;
+  worker(wx,wz,faceAng(wx,wz,sx,sz),'axe',60);
+}
 
 /* ---------- soothing music (generated in the browser, no files) ---------- */
 const MUS={ctx:null,bus:null,master:null,on:false,timers:[]};
@@ -558,10 +667,11 @@ addEventListener('resize',resize);resize();
 
 const clk=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
-  const dt=clk.getDelta(),t=clk.elapsedTime;
+  const dt=clk.getDelta(),t=clk.elapsedTime,ldt=Math.min(dt,.05);
   starU.t.value=t;
   clouds.forEach(c=>{c.position.x+=c.userData.v*dt;if(c.position.x>360)c.position.x=-360});
   smokes.forEach(s=>{const u=(t*.12+s.userData.ph)%1;s.position.set(s.userData.x+u*.6,s.userData.y0+u*1.8,s.userData.z);s.scale.setScalar(.1+u*.35)});
+  life.forEach(o=>o.update(t,ldt));
   if(live){live.scale.setScalar(live.scale.x+(1-live.scale.x)*.08);live.rotation.z=Math.sin(t*.8)*.012}
   forest.children.forEach((c,i)=>c.rotation.z=Math.sin(t*.7+i)*.01);
   ctl.update();renderer.render(scene,cam)});

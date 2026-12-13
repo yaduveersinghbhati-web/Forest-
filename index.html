@@ -6,7 +6,7 @@
 <title>Forest Focus 3D</title>
 <style>
 :root{--panel:rgba(255,255,255,.9);--ink:#1f2d1c;--muted:#5b6b54;--line:#cddcc3;--accent:#3f7d3a;--track:#dbe6d2;--btn:#ffffff}
-body.dark{--panel:rgba(20,30,26,.88);--ink:#e4efdc;--muted:#9bb092;--line:#34483a;--accent:#6fb565;--track:#2a3a30;--btn:#1d2a22}
+body.dark{--panel:rgba(30,44,64,.9);--ink:#eef4ff;--muted:#b3c4dc;--line:#4a6080;--accent:#7fc472;--track:#34465f;--btn:#263850}
 html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#000}
 canvas{display:block}
 .ui{position:fixed;background:var(--panel);backdrop-filter:blur(8px);border-radius:16px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,.2)}
@@ -24,7 +24,7 @@ h1{font-size:1.05rem;margin:0 0 6px}
 body.dark .btn.p{color:#0d1a10}
 .btn.s{padding:6px 11px;font-size:.8rem}
 .sp{padding:6px 11px;font-size:.82rem}
-.sp.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(111,181,101,.3)}
+.sp.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(127,196,114,.3)}
 button:disabled{opacity:.45;cursor:not-allowed}
 .stats{display:flex;justify-content:space-between;text-align:center;font-size:.8rem}
 .stats b{display:block;font-size:1.2rem}
@@ -90,8 +90,8 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 document.body.prepend(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0xbfe3f5);
-scene.fog=new THREE.Fog(0xbfe3f5,40,140);
-const cam=new THREE.PerspectiveCamera(50,1,.1,200);cam.position.set(7,5,9);
+scene.fog=new THREE.Fog(0xbfe3f5,50,230);
+const cam=new THREE.PerspectiveCamera(50,1,.1,400);cam.position.set(7,5,9);
 const ctl=new OrbitControls(cam,renderer.domElement);
 ctl.target.set(0,1.8,0);ctl.enableDamping=true;ctl.maxPolarAngle=1.5;ctl.minDistance=3;ctl.maxDistance=45;ctl.autoRotate=true;ctl.autoRotateSpeed=.5;
 ctl.addEventListener('start',()=>ctl.autoRotate=false);
@@ -102,13 +102,13 @@ Object.assign(sun.shadow.camera,{left:-30,right:30,top:30,bottom:-30,near:1,far:
 
 /* ---------- theme palettes ---------- */
 const PAL={
-  light:{sky:0xbfe3f5,hemiS:0xdff3ff,hemiG:0x6f8a4f,hemiI:1.1,sun:0xfff1d0,sunI:2.2,g1:0x7cb85a,g2:0x62a24a,mount:0x7d8c9c,snow:0xf4f8fb,winI:0},
-  dark:{sky:0x0b1220,hemiS:0x3a4f7a,hemiG:0x1a2a1c,hemiI:.6,sun:0xafc4ff,sunI:1.0,g1:0x2e4d33,g2:0x233c28,mount:0x37435a,snow:0x8f9bb0,winI:1.2}
+  light:{sky:0xbfe3f5,hemiS:0xdff3ff,hemiG:0x6f8a4f,hemiI:1.1,sun:0xfff1d0,sunI:2.2,g1:0x7cb85a,g2:0x62a24a,mount:0x7d8c9c,snow:0xf4f8fb,hill:0x8bbf6a,far:0x9fb8c8,trees:0x3f7a3a,winI:0},
+  dark:{sky:0x1c2f4a,hemiS:0x7f9fd4,hemiG:0x3a5a40,hemiI:1.25,sun:0xc8d8ff,sunI:1.5,g1:0x44734a,g2:0x3a6240,mount:0x566a88,snow:0xc4d0e2,hill:0x3f6a48,far:0x4a6080,trees:0x2c5a38,winI:1.6}
 };
 
 /* ---------- smooth ground ---------- */
 const hgt=(x,z)=>{const d=Math.hypot(x,z),f=smooth(10,30,d);return f*(Math.sin(x*.11)*Math.cos(z*.09)*1.4+Math.sin(x*.29+z*.21)*.35+Math.cos(z*.23)*.3)};
-const groundGeo=new THREE.PlaneGeometry(260,260,200,200);
+const groundGeo=new THREE.PlaneGeometry(520,520,240,240);
 groundGeo.rotateX(-Math.PI/2);
 const gp=groundGeo.attributes.position;
 for(let i=0;i<gp.count;i++){gp.setY(i,hgt(gp.getX(i),gp.getZ(i)))}
@@ -129,16 +129,18 @@ function paintGround(a,b){
   groundGeo.attributes.color.needsUpdate=true;
 }
 
-/* ---------- stars (night only) ---------- */
+/* ---------- stars & moon (night only) ---------- */
 const starMesh=(()=>{
   const sg=new THREE.BufferGeometry(),pts=[],rs=rng(9);
-  for(let i=0;i<500;i++){const th=rs()*Math.PI*2,ph=rs()*Math.PI*.42;pts.push(Math.cos(th)*Math.cos(ph)*160,Math.sin(ph)*160+10,Math.sin(th)*Math.cos(ph)*160)}
+  for(let i=0;i<700;i++){const th=rs()*Math.PI*2,ph=rs()*Math.PI*.42;pts.push(Math.cos(th)*Math.cos(ph)*300,Math.sin(ph)*300+20,Math.sin(th)*Math.cos(ph)*300)}
   sg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-  const m=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.4,fog:false}));
+  const m=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.8,fog:false}));
   m.visible=false;scene.add(m);return m;
 })();
+const moon=new THREE.Mesh(new THREE.SphereGeometry(7,24,16),new THREE.MeshBasicMaterial({color:0xf4f7ff,fog:false}));
+moon.position.set(-120,110,-160);moon.visible=false;scene.add(moon);
 
-/* ---------- mountains ---------- */
+/* ---------- far mountains (two rings) ---------- */
 const mountMat=new THREE.MeshStandardMaterial({color:PAL.light.mount,flatShading:true,roughness:1});
 const snowMat=new THREE.MeshStandardMaterial({color:PAL.light.snow,flatShading:true,roughness:.8});
 function rock(w,h,seed){
@@ -158,6 +160,33 @@ function rock(w,h,seed){
     const a=i/22*Math.PI*2+r()*.2,d=70+r()*25,w=10+r()*12,h=12+r()*18;
     const m=rock(w,h,i);m.position.set(Math.cos(a)*d,0,Math.sin(a)*d);scene.add(m);
   }
+  const r2=rng(314);
+  for(let i=0;i<26;i++){
+    const a=i/26*Math.PI*2+r2()*.25,d=150+r2()*40,w=22+r2()*16,h=30+r2()*22;
+    const m=rock(w,h,i+50);m.position.set(Math.cos(a)*d,0,Math.sin(a)*d);scene.add(m);
+  }
+}
+
+/* ---------- distant hills & tree band ---------- */
+const hillMat=new THREE.MeshStandardMaterial({color:PAL.light.hill,flatShading:true,roughness:1});
+{
+  const r=rng(555);
+  for(let i=0;i<36;i++){
+    const a=i/36*Math.PI*2+r()*.15,d=105+r()*22,sx=18+r()*16,sy=5+r()*6;
+    const geo=new THREE.SphereGeometry(1,14,8,0,Math.PI*2,0,Math.PI/2);
+    const h=new THREE.Mesh(geo,hillMat);h.scale.set(sx,sy,sx*(.8+r()*.4));
+    h.position.set(Math.cos(a)*d,0,Math.sin(a)*d);scene.add(h);
+  }
+}
+const farTreeMat=new THREE.MeshStandardMaterial({color:PAL.light.trees,flatShading:true,roughness:1});
+{
+  const n=700,inst=new THREE.InstancedMesh(new THREE.ConeGeometry(.9,3.2,6),farTreeMat,n),d=new THREE.Object3D(),r=rng(888);
+  for(let i=0;i<n;i++){
+    const a=r()*Math.PI*2,k=62+r()*40;
+    d.position.set(Math.cos(a)*k,1.6*(.7+r()*.5),Math.sin(a)*k);
+    d.rotation.y=r()*6;const s=.6+r()*.9;d.scale.set(s,s*(.8+r()*.6),s);d.updateMatrix();inst.setMatrixAt(i,d.matrix);
+  }
+  scene.add(inst);
 }
 
 /* ---------- houses ---------- */
@@ -268,14 +297,16 @@ function flash(t){$('msg').textContent=t;clearTimeout(flash.t);flash.t=setTimeou
 
 /* ---------- theme ---------- */
 let dark=false;
+const winMat2=winMat;
 function applyTheme(d){
   dark=d;const p=d?PAL.dark:PAL.light;
   scene.background.set(p.sky);scene.fog.color.set(p.sky);
   hemi.color.set(p.hemiS);hemi.groundColor.set(p.hemiG);hemi.intensity=p.hemiI;
   sun.color.set(p.sun);sun.intensity=p.sunI;
   mountMat.color.set(p.mount);snowMat.color.set(p.snow);
-  winMat.emissiveIntensity=p.winI;
-  starMesh.visible=d;
+  hillMat.color.set(p.hill);farTreeMat.color.set(p.trees);
+  winMat2.emissiveIntensity=p.winI;
+  starMesh.visible=d;moon.visible=d;
   paintGround(p.g1,p.g2);
   document.body.classList.toggle('dark',d);
   $('theme').textContent=d?'☀️ Light':'🌙 Dark';

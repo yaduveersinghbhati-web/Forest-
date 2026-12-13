@@ -11,21 +11,24 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-syst
 canvas{display:block}
 .ui{position:fixed;background:var(--panel);backdrop-filter:blur(8px);border-radius:16px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,.2)}
 .tl{left:12px;top:calc(12px + env(safe-area-inset-top,0px));width:min(330px,calc(100vw - 24px));box-sizing:border-box}
-.tr{right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:250px;box-sizing:border-box}
+.tr{right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:270px;box-sizing:border-box}
 h1{font-size:1.05rem;margin:0 0 6px}
 #clock{font-size:2.6rem;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 #stage{text-align:center;font-weight:600}
 #hint,#msg{text-align:center;font-size:.85rem;color:var(--muted);margin:3px 0;min-height:1.1em}
 .bar{height:7px;background:var(--track);border-radius:9px;overflow:hidden;margin:8px 0}
 .bar div{height:100%;width:0;background:var(--accent);transition:width .3s linear}
-.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0;align-items:center}
 .btn,.sp{font:inherit;font-size:.9rem;font-weight:600;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer}
 .btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
 body.dark .btn.p{color:#0d1a10}
 .btn.s{padding:6px 11px;font-size:.8rem}
+.btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+body.dark .btn.on{color:#0d1a10}
 .sp{padding:6px 11px;font-size:.82rem}
 .sp.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(127,196,114,.3)}
 button:disabled{opacity:.45;cursor:not-allowed}
+#vol{width:90px;accent-color:var(--accent)}
 .stats{display:flex;justify-content:space-between;text-align:center;font-size:.8rem}
 .stats b{display:block;font-size:1.2rem}
 label.ck{font-size:.82rem;display:flex;gap:6px;align-items:center;justify-content:center}
@@ -51,6 +54,10 @@ label.ck{font-size:.82rem;display:flex;gap:6px;align-items:center;justify-conten
 <div class="ui tr">
   <div class="stats" id="stats"></div>
   <div class="row">
+    <button class="btn s" id="music">🎵 Music</button>
+    <input id="vol" type="range" min="0" max="1" step="0.05" value="0.5" title="Music volume">
+  </div>
+  <div class="row">
     <button class="btn s" id="theme">🌙 Dark</button>
     <button class="btn s" id="exp">Export</button>
     <label class="btn s">Import<input id="imp" type="file" accept="application/json" hidden></label>
@@ -67,7 +74,7 @@ import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 /* ---------- constants & helpers ---------- */
 const TYPES=[['oak','Oak'],['pine','Pine'],['cherry','Cherry'],['birch','Birch'],['bamboo','Bamboo']];
 const NAMES=['Seed','Sprout','Seedling','Sapling','Young','Growing','Strong','Tall','Mature'];
-const MAX=8,SKEY='forestFocus.v1',TKEY='forestFocus.timer',PKEY='forestFocus.autopause',THKEY='forestFocus.theme';
+const MAX=8,SKEY='forestFocus.v1',TKEY='forestFocus.timer',PKEY='forestFocus.autopause',THKEY='forestFocus.theme',VKEY='forestFocus.volume';
 const $=id=>document.getElementById(id);
 const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const st=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -363,6 +370,73 @@ function buildTree(type,stage,seed){
       break}
   }
   return fin(g)}
+
+/* ---------- soothing music (generated in the browser, no files) ---------- */
+const MUS={ctx:null,bus:null,master:null,on:false,timers:[]};
+const CHORDS=[[261.63,329.63,392,493.88],[220,261.63,329.63,392],[174.61,220,261.63,329.63],[196,246.94,293.66,329.63]];
+const SCALE=[523.25,587.33,659.25,783.99,880,1046.5,1174.66];
+let chordIdx=0;
+function musicInit(){
+  if(MUS.ctx)return;
+  const C=new (window.AudioContext||window.webkitAudioContext)();
+  const master=C.createGain();master.gain.value=0;master.connect(C.destination);
+  const bus=C.createGain();bus.gain.value=1;
+  const lp=C.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1800;lp.Q.value=.4;
+  bus.connect(lp);lp.connect(master);
+  const verb=C.createConvolver(),len=C.sampleRate*4,ir=C.createBuffer(2,len,C.sampleRate);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+  verb.buffer=ir;
+  const wet=C.createGain();wet.gain.value=.4;lp.connect(verb);verb.connect(wet);wet.connect(master);
+  const nb=C.createBuffer(1,C.sampleRate*2,C.sampleRate),nd=nb.getChannelData(0);
+  let last=0;for(let i=0;i<nd.length;i++){last=last*.97+(Math.random()*2-1)*.03;nd[i]=last*3}
+  const noise=C.createBufferSource();noise.buffer=nb;noise.loop=true;
+  const bp=C.createBiquadFilter();bp.type='bandpass';bp.frequency.value=900;bp.Q.value=.5;
+  const ng=C.createGain();ng.gain.value=.05;noise.connect(bp);bp.connect(ng);ng.connect(master);noise.start();
+  Object.assign(MUS,{ctx:C,bus,master});
+}
+function playPad(){
+  const C=MUS.ctx,t=C.currentTime,dur=8;
+  CHORDS[chordIdx].forEach(f=>{
+    [-5,5].forEach(det=>{
+      const o=C.createOscillator(),g=C.createGain();
+      o.type='sine';o.frequency.value=f;o.detune.value=det;
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+3);g.gain.linearRampToValueAtTime(0,t+dur);
+      o.connect(g);g.connect(MUS.bus);o.start(t);o.stop(t+dur+.1);
+    });
+  });
+  chordIdx=(chordIdx+1)%CHORDS.length;
+}
+function playBell(){
+  const C=MUS.ctx,t=C.currentTime+.02,f=SCALE[Math.random()*SCALE.length|0];
+  const o=C.createOscillator(),g=C.createGain();
+  o.type='triangle';o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.1,t+.05);g.gain.exponentialRampToValueAtTime(.001,t+2.6);
+  o.connect(g);g.connect(MUS.bus);o.start(t);o.stop(t+2.7);
+}
+function scheduleBell(){
+  if(!MUS.on)return;
+  playBell();
+  MUS.timers.push(setTimeout(scheduleBell,1800+Math.random()*1700));
+}
+function musicSet(on){
+  musicInit();
+  const C=MUS.ctx;
+  if(C.state==='suspended')C.resume();
+  MUS.on=on;
+  MUS.master.gain.cancelScheduledValues(C.currentTime);
+  MUS.master.gain.setTargetAtTime(on?(+$('vol').value)*.5:0,C.currentTime,.4);
+  MUS.timers.forEach(clearTimeout);MUS.timers.forEach(clearInterval);MUS.timers=[];
+  if(on){
+    playPad();
+    MUS.timers.push(setInterval(playPad,6000));
+    scheduleBell();
+  }
+  $('music').textContent=on?'🎵 Music on':'🎵 Music';
+  $('music').classList.toggle('on',on);
+}
+$('music').onclick=()=>musicSet(!MUS.on);
+$('vol').value=ld(VKEY,.5);
+$('vol').oninput=e=>{st(VKEY,+e.target.value);if(MUS.on&&MUS.master)MUS.master.gain.setTargetAtTime(+e.target.value*.5,MUS.ctx.currentTime,.1)};
 
 /* ---------- state ---------- */
 let timer=Object.assign({type:'oak',sec:0,running:false,last:0},ld(TKEY,{}));

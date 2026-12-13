@@ -80,6 +80,7 @@ const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.i
 const hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
 const dispose=o=>o.traverse(c=>c.geometry&&c.geometry.dispose());
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+function fin(g){g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return g}
 
 /* ---------- renderer & scene ---------- */
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -129,13 +130,13 @@ function paintGround(a,b){
 }
 
 /* ---------- stars (night only) ---------- */
-{
+const starMesh=(()=>{
   const sg=new THREE.BufferGeometry(),pts=[],rs=rng(9);
   for(let i=0;i<500;i++){const th=rs()*Math.PI*2,ph=rs()*Math.PI*.42;pts.push(Math.cos(th)*Math.cos(ph)*160,Math.sin(ph)*160+10,Math.sin(th)*Math.cos(ph)*160)}
   sg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-  window.starMesh=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.4,fog:false}));
-  window.starMesh.visible=false;scene.add(window.starMesh);
-}
+  const m=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.4,fog:false}));
+  m.visible=false;scene.add(m);return m;
+})();
 
 /* ---------- mountains ---------- */
 const mountMat=new THREE.MeshStandardMaterial({color:PAL.light.mount,flatShading:true,roughness:1});
@@ -189,7 +190,6 @@ function house(seed){
 /* ---------- procedural trees ---------- */
 const mats={};const mat=c=>mats[c]||(mats[c]=new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.9}));
 const UP=new THREE.Vector3(0,1,0),V=(x,y,z)=>new THREE.Vector3(x,y,z);
-const fin=g=>{g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return g};
 
 function blob(g,r,c,x,y,z,seed){
   const geo=new THREE.IcosahedronGeometry(r,1),p=geo.attributes.position;
@@ -275,7 +275,7 @@ function applyTheme(d){
   sun.color.set(p.sun);sun.intensity=p.sunI;
   mountMat.color.set(p.mount);snowMat.color.set(p.snow);
   winMat.emissiveIntensity=p.winI;
-  window.starMesh.visible=d;
+  starMesh.visible=d;
   paintGround(p.g1,p.g2);
   document.body.classList.toggle('dark',d);
   $('theme').textContent=d?'☀️ Light':'🌙 Dark';
@@ -312,7 +312,7 @@ function stats(){
   const t=sessions.reduce((a,s)=>a+s.seconds,0);
   $('stats').innerHTML=`<div><b>${(t/3600).toFixed(1)} h</b>Focus</div><div><b>${sessions.length}</b>Trees</div><div><b>${sessions.filter(s=>stageOf(s.seconds)>=MAX).length}</b>Mature</div>`}
 
-TYPES.forEach(([id,n])=>{const b=document.createElement('button');b.className='sp';b.dataset.id=id;b.textContent=n;b.onclick=()=>{timer.type=id;saveTimer();ui()};$('species').append(b)});
+TYPES.forEach(([id,n])=>{const b=document.createElement('button');b.className='sp';b.dataset.id=id;b.textContent=n;b.onclick=()=>{if(timer.sec>0)return;timer.type=id;saveTimer();ui()};$('species').append(b)});
 
 /* ---------- timer ---------- */
 let lastSave=0;
